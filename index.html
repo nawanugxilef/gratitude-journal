@@ -1,0 +1,1157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#d4a574">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Gratitude">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Gratitude Journal</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  :root {
+    --bg: #faf8f5;
+    --card: #ffffff;
+    --primary: #d4a574;
+    --primary-light: #ede5d9;
+    --text: #3d2817;
+    --muted: #8b7355;
+    --border: #e8dfd5;
+    --shadow: 0 1px 3px rgba(0,0,0,0.06);
+    --accent: #a67c52;
+  }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    padding-bottom: env(safe-area-inset-bottom);
+    -webkit-font-smoothing: antialiased;
+  }
+  .container { max-width: 720px; margin: 0 auto; padding: 16px; }
+  header {
+    background: var(--primary);
+    color: white;
+    padding: 16px;
+    padding-top: max(16px, env(safe-area-inset-top));
+    position: sticky; top: 0; z-index: 10;
+    box-shadow: var(--shadow);
+  }
+  header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+  header .sub { font-size: 12px; opacity: 0.85; margin-top: 2px; }
+
+  .tabs {
+    display: flex; background: var(--card);
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 60px; z-index: 9;
+  }
+  .tab {
+    flex: 1; padding: 12px; text-align: center;
+    font-size: 14px; font-weight: 500; color: var(--muted);
+    border: none; background: transparent;
+    border-bottom: 2px solid transparent; cursor: pointer;
+  }
+  .tab.active { color: var(--primary); border-bottom-color: var(--primary); }
+
+  .card {
+    background: var(--card); border-radius: 12px;
+    padding: 16px; margin-bottom: 12px;
+    box-shadow: var(--shadow);
+  }
+  .field { margin-bottom: 14px; }
+  .field-label {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 13px; font-weight: 600; color: var(--primary);
+    margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .field-icon {
+    width: 22px; height: 22px; border-radius: 50%;
+    background: var(--primary-light); color: var(--primary);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 12px;
+  }
+  .field-hint { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  textarea, input[type=text], input[type=date] {
+    width: 100%; border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 12px; font-size: 16px; font-family: inherit;
+    background: #fafbfa; resize: vertical; color: var(--text);
+  }
+  textarea { min-height: 60px; }
+  textarea:focus, input:focus { outline: none; border-color: var(--primary); background: white; }
+
+  .gratitude-items {
+    display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px;
+  }
+  .gratitude-item {
+    display: flex; gap: 8px; align-items: flex-start;
+  }
+  .gratitude-item-num {
+    min-width: 24px; height: 24px; border-radius: 50%;
+    background: var(--primary-light); color: var(--primary);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 700; margin-top: 10px;
+  }
+  .gratitude-item input {
+    flex: 1;
+  }
+
+  .mood-wrap { padding: 4px 0; }
+  .mood-row { display: flex; align-items: center; gap: 12px; }
+  .mood-value {
+    min-width: 38px; text-align: center;
+    font-size: 18px; font-weight: 700; color: var(--primary);
+  }
+  input[type=range] { flex: 1; accent-color: var(--primary); }
+  .mood-labels {
+    display: flex; justify-content: space-between;
+    font-size: 11px; color: var(--muted); margin-top: 4px;
+  }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    gap: 6px; padding: 11px 16px; border-radius: 8px;
+    border: none; font-size: 15px; font-weight: 600;
+    cursor: pointer; font-family: inherit;
+  }
+  .btn-primary { background: var(--primary); color: white; }
+  .btn-secondary { background: var(--primary-light); color: var(--primary); }
+  .btn-ghost { background: transparent; color: var(--muted); }
+  .btn-danger { background: #fde7e4; color: #c84b3c; }
+  .btn:active { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  .entry {
+    background: var(--card); border-radius: 10px;
+    padding: 12px 14px; margin-bottom: 8px;
+    box-shadow: var(--shadow); cursor: pointer;
+  }
+  .entry-header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 8px;
+  }
+  .entry-date { font-size: 12px; color: var(--muted); }
+  .entry-mood {
+    background: var(--primary-light); color: var(--primary);
+    padding: 2px 8px; border-radius: 10px;
+    font-size: 12px; font-weight: 700;
+  }
+  .entry-items {
+    font-size: 14px; color: var(--text);
+  }
+  .entry-items li { margin: 4px 0; }
+
+  .empty { text-align: center; padding: 40px 20px; color: var(--muted); }
+  .empty-icon { font-size: 40px; margin-bottom: 8px; }
+
+  .fab {
+    position: fixed; bottom: 20px; right: 20px;
+    bottom: max(20px, env(safe-area-inset-bottom));
+    width: 56px; height: 56px; border-radius: 50%;
+    background: var(--primary); color: white; border: none;
+    font-size: 24px; box-shadow: 0 4px 12px rgba(212, 165, 116, 0.35);
+    cursor: pointer; z-index: 5;
+  }
+
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+    display: none; align-items: flex-end; justify-content: center;
+    z-index: 100;
+  }
+  .modal-overlay.show { display: flex; }
+  .modal {
+    background: white; width: 100%; max-width: 720px;
+    border-radius: 16px 16px 0 0;
+    padding: 20px; padding-bottom: max(20px, env(safe-area-inset-bottom));
+    max-height: 85vh; overflow-y: auto;
+  }
+  .modal h3 { margin-top: 0; }
+
+  .toast {
+    position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%);
+    background: var(--text); color: white;
+    padding: 10px 16px; border-radius: 8px; font-size: 14px;
+    z-index: 200; opacity: 0; transition: opacity 0.3s;
+    pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
+
+  .chart-container {
+    position: relative; width: 100%; height: 300px; margin: 16px 0;
+  }
+
+  .stats-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px;
+  }
+  .stat-card {
+    background: var(--primary-light); border-radius: 8px;
+    padding: 12px; text-align: center;
+  }
+  .stat-value { font-size: 18px; font-weight: 700; color: var(--primary); }
+  .stat-label { font-size: 12px; color: var(--accent); margin-top: 4px; }
+
+  .day-stats {
+    margin: 12px 0;
+  }
+  .day-stat-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 0; border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+  .day-name { min-width: 50px; font-weight: 500; }
+  .day-mood { color: var(--primary); font-weight: 700; }
+  .mood-bar {
+    flex: 1; height: 6px; background: var(--border); border-radius: 3px;
+    margin: 0 8px; overflow: hidden;
+  }
+  .mood-bar-fill { height: 100%; background: var(--primary); }
+  .best-day { color: #f59e0b; font-weight: 700; }
+
+  .filter-row {
+    display: flex; gap: 8px; align-items: center; margin: 10px 0;
+    flex-wrap: wrap;
+  }
+  .filter-btn {
+    padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border);
+    background: transparent; color: var(--text); font-size: 12px;
+    font-weight: 500; cursor: pointer;
+  }
+  .filter-btn.active {
+    background: var(--primary); color: white; border-color: var(--primary);
+  }
+
+  .expandable-section {
+    margin-bottom: 16px;
+  }
+  .expandable-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 10px 0; cursor: pointer; font-weight: 600; color: var(--primary);
+    border-bottom: 1px solid var(--border);
+  }
+  .expandable-header::before { content: '▸ '; color: var(--muted); }
+  .expandable-header[aria-expanded="true"]::before { content: '▾ '; }
+  .expandable-content { max-height: 0; overflow: hidden; transition: max-height 0.3s; }
+  .expandable-content.show { max-height: 1000px; }
+
+  @media print {
+    header, .tabs, .fab, .btn-row, .filter-row { display: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🙏 Gratitude Journal</h1>
+  <div class="sub">Three things to anchor yourself today</div>
+</header>
+
+<div class="tabs">
+  <button class="tab active" data-tab="entry">✏️ New Entry</button>
+  <button class="tab" data-tab="report">📊 Report</button>
+  <button class="tab" data-tab="history">📋 History</button>
+</div>
+
+<div class="container">
+
+  <!-- ENTRY TAB -->
+  <div id="tab-entry">
+    <div class="card">
+      <div class="field">
+        <div class="field-label"><span class="field-icon">🙏</span> Today I'm Grateful For</div>
+        <div class="field-hint">Write 3 things that matter, no matter how small</div>
+      </div>
+
+      <div class="gratitude-items">
+        <div class="gratitude-item">
+          <div class="gratitude-item-num">1</div>
+          <input type="text" id="item1" placeholder="e.g. morning coffee">
+        </div>
+        <div class="gratitude-item">
+          <div class="gratitude-item-num">2</div>
+          <input type="text" id="item2" placeholder="e.g. friend called">
+        </div>
+        <div class="gratitude-item">
+          <div class="gratitude-item-num">3</div>
+          <input type="text" id="item3" placeholder="e.g. managed to rest">
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="field-label"><span class="field-icon">😊</span> How's Your Mood?</div>
+        <div class="mood-wrap">
+          <div class="mood-row">
+            <span style="font-size:20px;">😔</span>
+            <input type="range" id="mood" min="1" max="10" value="5">
+            <span style="font-size:20px;">😊</span>
+            <span class="mood-value" id="moodValue">5</span>
+          </div>
+          <div class="mood-labels"><span>1 worst</span><span>10 best</span></div>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-ghost" id="clearBtn">Clear</button>
+        <button class="btn btn-primary" id="saveBtn" style="flex:1;">💾 Save Entry</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- REPORT TAB -->
+  <div id="tab-report" style="display:none;">
+    <div class="card">
+      <div class="field-label"><span class="field-icon">📊</span> Mood Report & Export</div>
+      <div class="field-hint">Download your mood trends and gratitude entries</div>
+      
+      <div style="margin-top: 12px;">
+        <label style="font-size: 12px; color: var(--muted); display: block; margin-bottom: 6px;">Date Range</label>
+        <div style="display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap;">
+          <input type="date" id="fromDate" style="flex: 1; min-width: 140px;">
+          <input type="date" id="toDate" style="flex: 1; min-width: 140px;">
+        </div>
+
+        <div class="filter-row">
+          <button class="filter-btn active" data-range="last7">Last 7 days</button>
+          <button class="filter-btn" data-range="last30">Last 30 days</button>
+          <button class="filter-btn" data-range="thisYear">This year</button>
+        </div>
+
+        <div style="margin: 14px 0; text-align: center; font-size: 13px; color: var(--muted);">
+          <span id="entriesCount">0</span> entries • Avg mood: <span id="avgMood">—</span>/10
+        </div>
+
+        <div class="btn-row" style="margin-bottom: 16px;">
+          <button class="btn btn-secondary" id="exportPdfBtn" style="flex:1;">📄 Export as PDF</button>
+          <button class="btn btn-secondary" id="emailPdfBtn" style="flex:1;">📤 Email PDF</button>
+          <button class="btn btn-ghost" id="backupJsonBtn">⬇️ Backup</button>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top: 0;">
+        <div class="field-label"><span class="field-icon">📈</span> Mood Progression</div>
+        <div class="chart-container">
+          <canvas id="moodChart"></canvas>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top: 0;">
+        <div class="expandable-section">
+          <div class="expandable-header" onclick="toggleExpand(this)">📊 Your Mood Insights</div>
+          <div class="expandable-content">
+            <div class="stats-grid">
+              <div class="stat-card">
+                <div class="stat-value" id="statAvg">—</div>
+                <div class="stat-label">Average Mood</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-value" id="statBest">—</div>
+                <div class="stat-label">Best Day</div>
+              </div>
+            </div>
+
+            <div style="margin-top: 14px;">
+              <div style="font-size: 12px; font-weight: 600; color: var(--primary); margin-bottom: 8px; text-transform: uppercase;">Day of Week Breakdown</div>
+              <div class="day-stats" id="dayStats"></div>
+            </div>
+
+            <div style="margin-top: 14px;">
+              <div style="font-size: 12px; font-weight: 600; color: var(--primary); margin-bottom: 8px; text-transform: uppercase;">Mood Distribution</div>
+              <div id="moodDistribution"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top: 0;">
+        <div class="expandable-section">
+          <div class="expandable-header" onclick="toggleExpand(this)">📋 Filter by Mood Range</div>
+          <div class="expandable-content">
+            <div style="margin-bottom: 12px;">
+              <label style="font-size: 12px; color: var(--muted); display: block; margin-bottom: 8px;">Mood Range: <span id="sliderValue">1 - 10</span></label>
+              <div style="display: flex; gap: 8px; align-items: center;">
+                <span style="font-size: 12px;">1</span>
+                <input type="range" id="moodMin" min="1" max="10" value="1" style="flex: 1;">
+                <input type="range" id="moodMax" min="1" max="10" value="10" style="flex: 1;">
+                <span style="font-size: 12px;">10</span>
+              </div>
+            </div>
+
+            <div class="filter-row">
+              <button class="filter-btn" data-mood-filter="high">High (8-10)</button>
+              <button class="filter-btn" data-mood-filter="medium">Medium (5-7)</button>
+              <button class="filter-btn" data-mood-filter="low">Low (1-4)</button>
+              <button class="filter-btn active" data-mood-filter="all">All</button>
+            </div>
+
+            <div id="moodFilterInfo" style="font-size: 12px; color: var(--muted); margin-top: 8px;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HISTORY TAB -->
+  <div id="tab-history" style="display:none;">
+    <div class="card" style="display:flex;gap:8px;align-items:center;">
+      <input type="text" id="searchInput" placeholder="🔍 Search entries..." style="flex:1;">
+    </div>
+    <div id="entriesList"></div>
+  </div>
+
+</div>
+
+<button class="fab" id="fabNew" title="New entry">+</button>
+
+<div class="modal-overlay" id="detailModal">
+  <div class="modal" id="detailModalContent"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const STORAGE_KEY = 'gratitude_entries_v1';
+const DRAFT_KEY = 'gratitude_draft_v1';
+
+let state = {
+  entries: [],
+  draft: { items: ['', '', ''], mood: 5 },
+  moodMinFilter: 1,
+  moodMaxFilter: 10,
+  moodFilterType: 'all'
+};
+
+let chart = null;
+
+function loadAll() {
+  try {
+    state.entries = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    const d = localStorage.getItem(DRAFT_KEY);
+    if (d) state.draft = JSON.parse(d);
+  } catch(e) { console.error(e); }
+}
+
+function saveDraft() {
+  localStorage.setItem(DRAFT_KEY, JSON.stringify(state.draft));
+}
+
+function saveEntries() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state.entries));
+}
+
+function clearDraft() {
+  localStorage.removeItem(DRAFT_KEY);
+}
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+// Tabs
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    const target = tab.dataset.tab;
+    document.getElementById('tab-entry').style.display = target === 'entry' ? 'block' : 'none';
+    document.getElementById('tab-report').style.display = target === 'report' ? 'block' : 'none';
+    document.getElementById('tab-history').style.display = target === 'history' ? 'block' : 'none';
+    if (target === 'report') {
+      setDefaultDateRange();
+      renderReport();
+    }
+    if (target === 'history') renderEntries();
+  });
+});
+
+// Entry inputs
+['item1', 'item2', 'item3'].forEach((id, idx) => {
+  document.getElementById(id).addEventListener('input', e => {
+    state.draft.items[idx] = e.target.value;
+    saveDraft();
+  });
+});
+
+document.getElementById('mood').addEventListener('input', e => {
+  state.draft.mood = parseInt(e.target.value);
+  document.getElementById('moodValue').textContent = state.draft.mood;
+  saveDraft();
+});
+
+function syncEntryFormFromDraft() {
+  document.getElementById('item1').value = state.draft.items[0] || '';
+  document.getElementById('item2').value = state.draft.items[1] || '';
+  document.getElementById('item3').value = state.draft.items[2] || '';
+  document.getElementById('mood').value = state.draft.mood || 5;
+  document.getElementById('moodValue').textContent = state.draft.mood || 5;
+}
+
+document.getElementById('saveBtn').addEventListener('click', () => {
+  const items = state.draft.items.filter(i => i.trim());
+  if (!items.length) {
+    toast('Write at least one thing you\'re grateful for 🙏');
+    return;
+  }
+  const now = new Date().toISOString();
+  state.entries.unshift({
+    id: 'g_' + Date.now(),
+    createdAt: now,
+    items: items,
+    mood: state.draft.mood
+  });
+  saveEntries();
+  state.draft = { items: ['', '', ''], mood: 5 };
+  clearDraft();
+  syncEntryFormFromDraft();
+  toast('✓ Saved');
+});
+
+document.getElementById('clearBtn').addEventListener('click', () => {
+  if (confirm('Clear current entry?')) {
+    state.draft = { items: ['', '', ''], mood: 5 };
+    clearDraft();
+    syncEntryFormFromDraft();
+  }
+});
+
+// Report
+function setDefaultDateRange() {
+  const today = new Date();
+  const thirtyDaysAgo = new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000);
+  document.getElementById('toDate').value = today.toISOString().split('T')[0];
+  document.getElementById('fromDate').value = thirtyDaysAgo.toISOString().split('T')[0];
+}
+
+document.querySelectorAll('[data-range]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-range]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const range = btn.dataset.range;
+    const today = new Date();
+    let from;
+    switch(range) {
+      case 'last7': from = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000); break;
+      case 'last30': from = new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000); break;
+      case 'thisYear': from = new Date(today.getFullYear(), 0, 1); break;
+    }
+    document.getElementById('fromDate').value = from.toISOString().split('T')[0];
+    document.getElementById('toDate').value = today.toISOString().split('T')[0];
+    renderReport();
+  });
+});
+
+document.getElementById('fromDate').addEventListener('change', renderReport);
+document.getElementById('toDate').addEventListener('change', renderReport);
+
+function getFilteredEntries() {
+  const from = new Date(document.getElementById('fromDate').value);
+  const to = new Date(document.getElementById('toDate').value);
+  to.setHours(23, 59, 59);
+  
+  let filtered = state.entries.filter(e => {
+    const d = new Date(e.createdAt);
+    return d >= from && d <= to;
+  });
+
+  const minMood = parseInt(document.getElementById('moodMin').value);
+  const maxMood = parseInt(document.getElementById('moodMax').value);
+  filtered = filtered.filter(e => e.mood >= minMood && e.mood <= maxMood);
+
+  return filtered;
+}
+
+function renderReport() {
+  const filtered = getFilteredEntries();
+  
+  // Update counts
+  document.getElementById('entriesCount').textContent = filtered.length;
+  if (filtered.length) {
+    const avgMood = (filtered.reduce((a, b) => a + b.mood, 0) / filtered.length).toFixed(1);
+    document.getElementById('avgMood').textContent = avgMood;
+  } else {
+    document.getElementById('avgMood').textContent = '—';
+  }
+
+  // Render chart
+  renderChart(filtered);
+
+  // Render stats
+  renderStats(filtered);
+
+  // Update mood filter info
+  const minMood = parseInt(document.getElementById('moodMin').value);
+  const maxMood = parseInt(document.getElementById('moodMax').value);
+  if (minMood === 1 && maxMood === 10) {
+    document.getElementById('moodFilterInfo').textContent = `Showing all ${filtered.length} entries`;
+  } else {
+    document.getElementById('moodFilterInfo').textContent = `Showing ${filtered.length} entries (mood ${minMood}-${maxMood})`;
+  }
+}
+
+function renderChart(entries) {
+  if (!entries.length) {
+    document.getElementById('moodChart').style.display = 'none';
+    return;
+  }
+  document.getElementById('moodChart').style.display = 'block';
+
+  // Organize by date
+  const dateMap = {};
+  entries.forEach(e => {
+    const dateStr = new Date(e.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    if (!dateMap[dateStr]) dateMap[dateStr] = [];
+    dateMap[dateStr].push(e.mood);
+  });
+
+  const labels = Object.keys(dateMap).sort();
+  const moods = labels.map(d => {
+    const avg = dateMap[d].reduce((a, b) => a + b) / dateMap[d].length;
+    return parseFloat(avg.toFixed(1));
+  });
+
+  const ctx = document.getElementById('moodChart').getContext('2d');
+  
+  if (chart) chart.destroy();
+
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: [{
+        label: 'Daily Mood',
+        data: moods,
+        borderColor: '#d4a574',
+        backgroundColor: 'rgba(212, 165, 116, 0.1)',
+        borderWidth: 2,
+        tension: 0.4,
+        fill: true,
+        pointRadius: 5,
+        pointBackgroundColor: '#d4a574',
+        pointBorderColor: '#fff',
+        pointBorderWidth: 2,
+        pointHoverRadius: 7
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false }
+      },
+      scales: {
+        y: {
+          beginAtZero: false,
+          min: 1,
+          max: 10,
+          ticks: { stepSize: 1 }
+        }
+      }
+    }
+  });
+}
+
+function renderStats(entries) {
+  if (!entries.length) {
+    document.getElementById('statAvg').textContent = '—';
+    document.getElementById('statBest').textContent = '—';
+    document.getElementById('dayStats').innerHTML = '';
+    document.getElementById('moodDistribution').innerHTML = '';
+    return;
+  }
+
+  const avgMood = (entries.reduce((a, b) => a + b.mood, 0) / entries.length).toFixed(1);
+  document.getElementById('statAvg').textContent = avgMood;
+
+  // Day of week stats
+  const dayStats = {};
+  ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].forEach(d => {
+    dayStats[d] = { moods: [], count: 0 };
+  });
+
+  entries.forEach(e => {
+    const day = new Date(e.createdAt).toLocaleDateString('en-US', { weekday: 'long' });
+    dayStats[day].moods.push(e.mood);
+    dayStats[day].count++;
+  });
+
+  const dayStatsHtml = Object.entries(dayStats)
+    .filter(([_, data]) => data.count > 0)
+    .map(([day, data]) => {
+      const avg = (data.moods.reduce((a, b) => a + b) / data.count).toFixed(1);
+      const pct = Math.round((avg / 10) * 100);
+      return `
+        <div class="day-stat-row">
+          <div class="day-name">${day}</div>
+          <div class="mood-bar" style="width: 60px;">
+            <div class="mood-bar-fill" style="width: ${pct}%;"></div>
+          </div>
+          <div class="day-mood">${avg}/10</div>
+          <div style="font-size: 11px; color: var(--muted); min-width: 40px; text-align: right;">${data.count} ${data.count === 1 ? 'entry' : 'entries'}</div>
+        </div>
+      `;
+    })
+    .join('');
+
+  document.getElementById('dayStats').innerHTML = dayStatsHtml;
+
+  // Best day
+  const bestDay = Object.entries(dayStats)
+    .filter(([_, data]) => data.count > 0)
+    .reduce((a, b) => {
+      const avgA = a[1].moods.reduce((x, y) => x + y) / a[1].count;
+      const avgB = b[1].moods.reduce((x, y) => x + y) / b[1].count;
+      return avgA > avgB ? a : b;
+    })[0];
+  
+  if (bestDay) {
+    const bestAvg = (dayStats[bestDay].moods.reduce((a, b) => a + b) / dayStats[bestDay].count).toFixed(1);
+    document.getElementById('statBest').innerHTML = `<span class="best-day">${bestDay} ${bestAvg}⭐</span>`;
+  }
+
+  // Mood distribution
+  const high = entries.filter(e => e.mood >= 8).length;
+  const medium = entries.filter(e => e.mood >= 5 && e.mood < 8).length;
+  const low = entries.filter(e => e.mood < 5).length;
+  const total = entries.length;
+
+  const distHtml = `
+    <div class="day-stat-row" style="border: none;">
+      <div style="font-size: 12px; font-weight: 500;">High (8-10)</div>
+      <div class="mood-bar" style="flex: 0 1 100px;">
+        <div class="mood-bar-fill" style="width: ${total ? (high/total)*100 : 0}%;"></div>
+      </div>
+      <div style="font-size: 12px; color: var(--muted);">${high} (${total ? Math.round(high/total*100) : 0}%)</div>
+    </div>
+    <div class="day-stat-row" style="border: none;">
+      <div style="font-size: 12px; font-weight: 500;">Medium (5-7)</div>
+      <div class="mood-bar" style="flex: 0 1 100px;">
+        <div class="mood-bar-fill" style="width: ${total ? (medium/total)*100 : 0}%;"></div>
+      </div>
+      <div style="font-size: 12px; color: var(--muted);">${medium} (${total ? Math.round(medium/total*100) : 0}%)</div>
+    </div>
+    <div class="day-stat-row" style="border: none;">
+      <div style="font-size: 12px; font-weight: 500;">Low (1-4)</div>
+      <div class="mood-bar" style="flex: 0 1 100px;">
+        <div class="mood-bar-fill" style="width: ${total ? (low/total)*100 : 0}%;"></div>
+      </div>
+      <div style="font-size: 12px; color: var(--muted);">${low} (${total ? Math.round(low/total*100) : 0}%)</div>
+    </div>
+  `;
+  document.getElementById('moodDistribution').innerHTML = distHtml;
+}
+
+// Mood slider
+document.getElementById('moodMin').addEventListener('input', (e) => {
+  const max = parseInt(document.getElementById('moodMax').value);
+  if (parseInt(e.target.value) > max) {
+    e.target.value = max;
+  }
+  updateSliderLabel();
+  renderReport();
+});
+
+document.getElementById('moodMax').addEventListener('input', (e) => {
+  const min = parseInt(document.getElementById('moodMin').value);
+  if (parseInt(e.target.value) < min) {
+    e.target.value = min;
+  }
+  updateSliderLabel();
+  renderReport();
+});
+
+function updateSliderLabel() {
+  const min = document.getElementById('moodMin').value;
+  const max = document.getElementById('moodMax').value;
+  document.getElementById('sliderValue').textContent = `${min} - ${max}`;
+}
+
+// Mood filter buttons
+document.querySelectorAll('[data-mood-filter]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-mood-filter]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const type = btn.dataset.moodFilter;
+    if (type === 'high') {
+      document.getElementById('moodMin').value = 8;
+      document.getElementById('moodMax').value = 10;
+    } else if (type === 'medium') {
+      document.getElementById('moodMin').value = 5;
+      document.getElementById('moodMax').value = 7;
+    } else if (type === 'low') {
+      document.getElementById('moodMin').value = 1;
+      document.getElementById('moodMax').value = 4;
+    } else {
+      document.getElementById('moodMin').value = 1;
+      document.getElementById('moodMax').value = 10;
+    }
+    updateSliderLabel();
+    renderReport();
+  });
+});
+
+// Expandable sections
+function toggleExpand(el) {
+  const content = el.nextElementSibling;
+  content.classList.toggle('show');
+  el.setAttribute('aria-expanded', content.classList.contains('show'));
+}
+
+// PDF Export
+document.getElementById('exportPdfBtn').addEventListener('click', () => {
+  const filtered = getFilteredEntries();
+  if (!filtered.length) {
+    toast('No entries to export');
+    return;
+  }
+  exportToPDF(filtered);
+});
+
+document.getElementById('emailPdfBtn').addEventListener('click', () => {
+  const filtered = getFilteredEntries();
+  if (!filtered.length) {
+    toast('No entries to export');
+    return;
+  }
+  if (navigator.share) {
+    const from = document.getElementById('fromDate').value;
+    const to = document.getElementById('toDate').value;
+    navigator.share({
+      title: 'Gratitude Journal Report',
+      text: `My gratitude journal from ${from} to ${to}. Share with therapist or doctor.`
+    }).catch(err => console.log(err));
+  } else {
+    exportToPDF(filtered);
+    toast('PDF generated. Download and email manually.');
+  }
+});
+
+function exportToPDF(entries) {
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  
+  const from = document.getElementById('fromDate').value;
+  const to = document.getElementById('toDate').value;
+  const avgMood = (entries.reduce((a, b) => a + b.mood, 0) / entries.length).toFixed(1);
+
+  let yPos = 20;
+  const pageHeight = pdf.internal.pageSize.getHeight();
+  const margin = 20;
+  const maxWidth = 170;
+
+  // Header
+  pdf.setFontSize(18);
+  pdf.text('🙏 Gratitude Journal Report', margin, yPos);
+  yPos += 10;
+
+  pdf.setFontSize(10);
+  pdf.text(`Date Range: ${from} – ${to}`, margin, yPos);
+  yPos += 6;
+  pdf.text(`Average Mood: ${avgMood}/10`, margin, yPos);
+  yPos += 10;
+
+  // Stats
+  pdf.setFontSize(12);
+  pdf.text('📊 Your Mood Insights', margin, yPos);
+  yPos += 8;
+
+  pdf.setFontSize(10);
+  const dayStats = {};
+  ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].forEach(d => {
+    dayStats[d] = { moods: [], count: 0 };
+  });
+  entries.forEach(e => {
+    const day = new Date(e.createdAt).toLocaleDateString('en-US', { weekday: 'long' });
+    dayStats[day].moods.push(e.mood);
+    dayStats[day].count++;
+  });
+
+  const bestDay = Object.entries(dayStats)
+    .filter(([_, data]) => data.count > 0)
+    .reduce((a, b) => {
+      const avgA = a[1].moods.reduce((x, y) => x + y) / a[1].count;
+      const avgB = b[1].moods.reduce((x, y) => x + y) / b[1].count;
+      return avgA > avgB ? a : b;
+    });
+
+  if (bestDay) {
+    const bestAvg = (bestDay[1].moods.reduce((a, b) => a + b) / bestDay[1].count).toFixed(1);
+    pdf.text(`Best Day: ${bestDay[0]} (${bestAvg}/10)`, margin, yPos);
+    yPos += 6;
+  }
+
+  yPos += 6;
+  pdf.setFontSize(11);
+  pdf.text('Day-of-Week Breakdown', margin, yPos);
+  yPos += 6;
+
+  pdf.setFontSize(9);
+  Object.entries(dayStats).filter(([_, data]) => data.count > 0).forEach(([day, data]) => {
+    const avg = (data.moods.reduce((a, b) => a + b) / data.count).toFixed(1);
+    pdf.text(`${day}: ${avg}/10 (${data.count} entries)`, margin + 5, yPos);
+    yPos += 5;
+  });
+
+  yPos += 6;
+
+  // Entries
+  pdf.setFontSize(12);
+  pdf.text('🙏 Gratitude Entries', margin, yPos);
+  yPos += 8;
+
+  pdf.setFontSize(10);
+  entries.forEach((entry, idx) => {
+    if (yPos > pageHeight - margin) {
+      pdf.addPage();
+      yPos = margin;
+    }
+
+    const date = new Date(entry.createdAt).toLocaleDateString('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric'
+    });
+
+    pdf.setTextColor(100);
+    pdf.text(`${date} • Mood: ${entry.mood}/10`, margin, yPos);
+    yPos += 6;
+
+    pdf.setTextColor(0);
+    entry.items.forEach(item => {
+      const wrapped = pdf.splitTextToSize(`• ${item}`, maxWidth - 10);
+      wrapped.forEach(line => {
+        if (yPos > pageHeight - margin) {
+          pdf.addPage();
+          yPos = margin;
+        }
+        pdf.text(line, margin + 5, yPos);
+        yPos += 5;
+      });
+    });
+
+    yPos += 4;
+  });
+
+  // Footer
+  pdf.setFontSize(8);
+  pdf.setTextColor(150);
+  pdf.text('Generated by Gratitude Journal PWA • 100% private, data on your device only', margin, pageHeight - 8);
+
+  pdf.save(`Gratitude-Report-${from}-${to}.pdf`);
+  toast('PDF exported');
+}
+
+// Backup
+document.getElementById('backupJsonBtn').addEventListener('click', () => {
+  if (!state.entries.length) {
+    toast('No entries to backup');
+    return;
+  }
+  const blob = new Blob([JSON.stringify(state.entries, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `gratitude-backup-${new Date().toISOString().split('T')[0]}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast('Backup downloaded');
+});
+
+// History
+function renderEntries() {
+  const search = document.getElementById('searchInput').value.toLowerCase().trim();
+  const list = document.getElementById('entriesList');
+  let entries = state.entries;
+
+  if (search) {
+    entries = entries.filter(e =>
+      [e.items.join(' '), e.mood.toString()].join(' ').toLowerCase().includes(search)
+    );
+  }
+
+  if (!entries.length) {
+    list.innerHTML = `<div class="empty">
+      <div class="empty-icon">📭</div>
+      <div>${search ? 'No entries found' : 'No entries yet. Tap + to start.'}</div>
+    </div>`;
+    return;
+  }
+
+  list.innerHTML = entries.map(e => {
+    const date = new Date(e.createdAt);
+    const dateStr = date.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' }) +
+                    ' · ' + date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    const itemsHtml = e.items.map(item => `<li>${escapeHtml(item)}</li>`).join('');
+    return `<div class="entry" data-id="${e.id}">
+      <div class="entry-header">
+        <span class="entry-date">${dateStr}</span>
+        <span class="entry-mood">😊 ${e.mood}/10</span>
+      </div>
+      <ul class="entry-items">${itemsHtml}</ul>
+    </div>`;
+  }).join('');
+
+  list.querySelectorAll('.entry').forEach(el => {
+    el.addEventListener('click', () => openDetail(el.dataset.id));
+  });
+}
+
+document.getElementById('searchInput').addEventListener('input', renderEntries);
+
+function openDetail(id) {
+  const e = state.entries.find(x => x.id === id);
+  if (!e) return;
+
+  const date = new Date(e.createdAt);
+  const dateStr = date.toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) +
+                  ' · ' + date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+
+  document.getElementById('detailModalContent').innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <h3 style="margin:0;">Entry Details</h3>
+      <button class="btn btn-ghost" id="closeModal" style="padding:4px 8px;font-size:20px;">×</button>
+    </div>
+    <div style="font-size:13px;color:var(--muted);margin-bottom:14px;">${dateStr}</div>
+
+    <div style="margin-bottom: 14px;">
+      <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--primary); letter-spacing: 0.5px; margin-bottom: 8px;">🙏 I'm Grateful For</div>
+      <ul style="margin: 0; padding-left: 20px;">
+        ${e.items.map(item => `<li style="font-size: 14px; margin-bottom: 6px;">${escapeHtml(item)}</li>`).join('')}
+      </ul>
+    </div>
+
+    <div style="margin-bottom: 14px;">
+      <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--primary); letter-spacing: 0.5px; margin-bottom: 8px;">😊 Mood</div>
+      <div style="font-size: 18px; font-weight: 700; color: var(--primary);">${e.mood}/10</div>
+    </div>
+
+    <div class="btn-row" style="margin-top:20px;">
+      <button class="btn btn-secondary" id="editEntry" style="flex:1;">✏️ Edit</button>
+      <button class="btn btn-secondary" id="exportOne" style="flex:1;">📄 PDF</button>
+      <button class="btn btn-danger" id="deleteEntry">🗑️</button>
+    </div>
+  `;
+
+  document.getElementById('detailModal').classList.add('show');
+  document.getElementById('closeModal').addEventListener('click', closeDetail);
+  document.getElementById('editEntry').addEventListener('click', () => editEntry(id));
+  document.getElementById('exportOne').addEventListener('click', () => exportSinglePDF(e));
+  document.getElementById('deleteEntry').addEventListener('click', () => deleteEntry(id));
+}
+
+function closeDetail() {
+  document.getElementById('detailModal').classList.remove('show');
+}
+
+document.getElementById('detailModal').addEventListener('click', (e) => {
+  if (e.target.id === 'detailModal') closeDetail();
+});
+
+function editEntry(id) {
+  const e = state.entries.find(x => x.id === id);
+  if (!e) return;
+  state.draft = {
+    items: [...e.items],
+    mood: e.mood
+  };
+  saveDraft();
+  closeDetail();
+  document.querySelector('[data-tab="entry"]').click();
+  syncEntryFormFromDraft();
+  toast('Editing entry');
+}
+
+function deleteEntry(id) {
+  if (!confirm('Delete this entry permanently?')) return;
+  state.entries = state.entries.filter(e => e.id !== id);
+  saveEntries();
+  closeDetail();
+  renderEntries();
+  toast('Deleted');
+}
+
+function exportSinglePDF(entry) {
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+  const date = new Date(entry.createdAt);
+  const dateStr = date.toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) +
+                  ' · ' + date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+
+  let yPos = 20;
+
+  pdf.setFontSize(18);
+  pdf.text('🙏 Gratitude Journal', 20, yPos);
+  yPos += 10;
+
+  pdf.setFontSize(10);
+  pdf.text(dateStr, 20, yPos);
+  yPos += 8;
+
+  pdf.setFontSize(12);
+  pdf.text('What I\'m Grateful For', 20, yPos);
+  yPos += 8;
+
+  pdf.setFontSize(10);
+  entry.items.forEach((item, idx) => {
+    pdf.text(`${idx + 1}. ${item}`, 25, yPos);
+    yPos += 8;
+  });
+
+  yPos += 6;
+  pdf.setFontSize(12);
+  pdf.text('Mood', 20, yPos);
+  yPos += 8;
+
+  pdf.setFontSize(14);
+  pdf.setTextColor(212, 165, 116);
+  pdf.text(`${entry.mood}/10`, 20, yPos);
+
+  pdf.setTextColor(0);
+  pdf.setFontSize(8);
+  pdf.text('Generated by Gratitude Journal PWA', 20, pdf.internal.pageSize.getHeight() - 8);
+
+  pdf.save(`Gratitude-${dateStr.split(' ')[0]}.pdf`);
+  toast('PDF exported');
+}
+
+function escapeHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, c => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[c]));
+}
+
+// FAB
+document.getElementById('fabNew').addEventListener('click', () => {
+  state.draft = { items: ['', '', ''], mood: 5 };
+  clearDraft();
+  syncEntryFormFromDraft();
+  document.querySelector('[data-tab="entry"]').click();
+});
+
+// PWA
+let deferredPrompt;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+});
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(err => console.log('SW reg failed:', err));
+  });
+}
+
+// Init
+loadAll();
+syncEntryFormFromDraft();
+</script>
+</body>
+</html>
